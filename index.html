@@ -68,7 +68,7 @@ main{padding-bottom:96px}
 #toast.on{display:block}
 #toast small{color:var(--mute)}
 input[type=email],input[type=password]{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:1rem;font-family:inherit;background:#fff}
-body.viewer #nav button[data-v=comp],body.viewer #nav button[data-v=train],body.viewer #add,body.viewer [data-a=edit],body.viewer [data-a=dup],body.viewer [data-a=pin],body.viewer [data-a=del]{display:none!important}
+body.viewer #nav button[data-v=comp],body.viewer #nav button[data-v=train],body.viewer #add,body.viewer [data-a=edit],body.viewer [data-a=dup],body.viewer [data-a=pin],body.viewer [data-a=del],body.viewer [data-a=paid],body.viewer .paidck{display:none!important}
 #nav button{font-size:.85rem!important;padding:0 2px}
 .site{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-left:5px solid var(--v);border-radius:12px;padding:15px 14px;margin-bottom:10px;font-family:inherit;color:var(--ink)}
 .site b{display:block;font-size:1.05rem}
@@ -92,6 +92,16 @@ body:not(.locked):not(.loading) #gate{display:none}
 #lerr{min-height:1.2em;margin:0 0 10px;color:#ffd0f6;font-weight:600;font-size:.9rem}
 .glink{background:none;border:0;margin-top:12px;color:#d9c8f5;font-size:.85rem;text-decoration:underline;font-family:inherit}
 .sr{position:absolute;left:-9999px}
+.yhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:18px}
+.yhead h2{margin:0}
+.yearbar{display:flex;align-items:center;gap:6px}
+.yearbar .b{padding:7px 12px;font-size:1.1rem;line-height:1}
+.yearbar select{padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:1rem;font-weight:700;color:var(--vd);font-family:inherit}
+.tag.ok{background:#16a34a;color:#fff}
+.card.h30.paid{border-left-color:#16a34a;background:#f3fbf5}
+.banner{display:flex;flex-direction:column;gap:8px}
+.paidck{display:flex;align-items:center;gap:10px;background:#fff;border-radius:10px;padding:10px 12px;font-weight:700;font-size:.9rem;color:#7f1d1d}
+.paidck input{width:24px;height:24px;accent-color:#16a34a;flex:none}
 </style>
 </head>
 <body class="loading viewer">
@@ -105,7 +115,7 @@ body:not(.locked):not(.loading) #gate{display:none}
   <div id="cloudmsg"></div>
   <div id="alert"></div>
   <section class="week"><h2>Cette semaine et épinglés</h2><div id="week"></div></section>
-  <h2>Tous les PDF</h2>
+  <div class="yhead"><h2>Tous les PDF</h2><div class="yearbar"><button class="b" id="yprev" aria-label="Année précédente">‹</button><select id="year" aria-label="Année"></select><button class="b" id="ynext" aria-label="Année suivante">›</button></div></div>
   <input class="search" id="q" type="search" placeholder="Rechercher un nom…" aria-label="Rechercher">
   <div class="chips" id="chips"></div>
   <div id="list"></div>
@@ -147,7 +157,7 @@ body:not(.locked):not(.loading) #gate{display:none}
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import {getFirestore,collection,doc,setDoc,getDoc,deleteDoc,onSnapshot,writeBatch,Bytes} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import {getFirestore,collection,doc,setDoc,getDoc,getDocs,deleteDoc,onSnapshot,writeBatch,Bytes,query,where} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 const CFG={apiKey:"AIzaSyBPwfBPWjScvEpc7KXE6tNi_sgpR1b4nQs",authDomain:"boogie-maniacs.firebaseapp.com",projectId:"boogie-maniacs",storageBucket:"boogie-maniacs.firebasestorage.app",messagingSenderId:"935987548648",appId:"1:935987548648:web:7985366da37dbe19bd145d"};
 const fbApp=initializeApp(CFG),auth=getAuth(fbApp),fs=getFirestore(fbApp);
 const $=id=>document.getElementById(id);
@@ -178,7 +188,7 @@ const NOSYNC='Connecte-toi (bouton en haut à droite) pour modifier l’archive.
 const load=async()=>render();
 async function put(it){
   if(!editor)throw new Error(NOSYNC);
-  const meta={name:it.name,fname:it.fname||'',cat:it.cat,sub:it.sub||'',date:it.date,pinned:!!it.pinned,h30:!!it.h30,size:it.size||0,updatedAt:Date.now()};
+  const meta={name:it.name,fname:it.fname||'',cat:it.cat,sub:it.sub||'',date:it.date,pinned:!!it.pinned,h30:!!it.h30,paid:!!it.paid,paidAt:it.paidAt||'',size:it.size||0,updatedAt:Date.now()};
   const k=items.findIndex(x=>x.id===it.id);if(k>=0)items[k]={...items[k],...it};else items.push({...it});render();
   await withTimeout(setDoc(doc(fs,'pdfs',String(it.id)),meta),30000);
 }
@@ -186,7 +196,7 @@ async function addPdf(base,buf,fname,existingId){
   if(!editor)throw new Error(NOSYNC);
   if(buf.byteLength>MAXB)throw new Error('Ce PDF est trop lourd pour l’archive ('+Math.round(buf.byteLength/1024)+' ko, maximum '+Math.round(MAXB/1024)+' ko).');
   const id=existingId||Date.now();
-  const meta={name:base.name,fname:fname||'',cat:base.cat,sub:base.sub||'',date:base.date,pinned:!!base.pinned,h30:!!base.h30,size:buf.byteLength,updatedAt:Date.now()};
+  const meta={name:base.name,fname:fname||'',cat:base.cat,sub:base.sub||'',date:base.date,pinned:!!base.pinned,h30:!!base.h30,paid:!!base.paid,paidAt:base.paidAt||'',size:buf.byteLength,updatedAt:Date.now()};
   const b=writeBatch(fs);
   b.set(doc(fs,'files',String(id)),{data:Bytes.fromUint8Array(new Uint8Array(buf)),size:buf.byteLength});
   b.set(doc(fs,'pdfs',String(id)),meta);
@@ -233,13 +243,38 @@ function startStateSync(){
     }
   },5000);
 }
-let unsub=null;
-function listen(){
-  unsub=onSnapshot(collection(fs,'pdfs'),snap=>{
-    $('cloudmsg').innerHTML='';
-    items=snap.docs.map(d=>({id:+d.id,...d.data()}));render();
+let year=new Date().getFullYear(),watching=false;
+const sets={},unsubs={};
+function recompute(){const m=new Map();Object.keys(sets).forEach(k=>sets[k].forEach((v,id)=>m.set(id,v)));items=[...m.values()];render()}
+function watch(key,q){
+  if(unsubs[key])unsubs[key]();delete sets[key];
+  unsubs[key]=onSnapshot(q,snap=>{
+    const m=new Map();snap.docs.forEach(d=>m.set(+d.id,{id:+d.id,...d.data()}));
+    sets[key]=m;$('cloudmsg').innerHTML='';recompute();
   },e=>{$('cloudmsg').innerHTML='<div class="banner">Impossible de lire l’archive en ligne ('+esc(e.code||e.message)+'). Vérifie ta connexion.</div>'});
 }
+function weekRange(){const m=monday(),s=new Date(m);s.setDate(m.getDate()+6);return[iso(m),iso(s)]}
+function watchYear(){const c=collection(fs,'pdfs');watch('year',query(c,where('date','>=',year+'-01-01'),where('date','<=',year+'-12-31')))}
+function startWatchers(){
+  const c=collection(fs,'pdfs'),w=weekRange();
+  watchYear();
+  watch('week',query(c,where('date','>=',w[0]),where('date','<=',w[1])));
+  watch('pin',query(c,where('pinned','==',true)));
+  watch('h30',query(c,where('h30','==',true)));
+}
+function stopWatchers(){Object.keys(unsubs).forEach(k=>{unsubs[k]();delete unsubs[k]});Object.keys(sets).forEach(k=>delete sets[k]);items=[]}
+const inYear=i=>String(i.date).slice(0,4)===String(year);
+const yearCount=()=>items.filter(inYear).length;
+function fillYears(){
+  const s=$('year'),lo=Math.min(2026,year),hi=Math.max(new Date().getFullYear()+3,year);let h='';
+  for(let y=lo;y<=hi;y++)h+='<option value="'+y+'"'+(y===year?' selected':'')+'>'+y+'</option>';
+  if(s.innerHTML!==h)s.innerHTML=h;
+}
+function setYear(y){if(y<2000||y>2200||y===year)return;year=y;if(watching)watchYear();render()}
+$('year').onchange=()=>setYear(+$('year').value);
+$('yprev').onclick=()=>setYear(year-1);
+$('ynext').onclick=()=>setYear(year+1);
+document.addEventListener('change',e=>{const c=e.target.closest&&e.target.closest('[data-paid]');if(!c)return;const i=items.find(x=>x.id===+c.dataset.paid);if(!i)return;safe(async()=>{await put({...i,paid:c.checked,paidAt:c.checked?iso(new Date()):''})})});
 async function safe(fn){try{await fn()}catch(e){note("L'enregistrement a échoué : "+(e&&e.message||e)+"\nLe PDF n'a pas été modifié. Réessaie.")}}
 
 /* Dates */
@@ -258,26 +293,26 @@ function match(i){
 }
 function card(i){
   const tags=[i.cat==='comp'?'<span class="tag">Compétition · '+esc(i.sub)+'</span>':'<span class="tag">Entraînement</span>'];
-  if(i.h30)tags.push('<span class="tag red">30 h atteintes</span>');
+  if(i.h30){tags.push('<span class="tag red">30 h atteintes</span>');tags.push(i.paid?'<span class="tag ok">Payé ✓'+(i.paidAt?' le '+fmt(new Date(i.paidAt+'T12:00:00')):'')+'</span>':'<span class="tag red">À payer</span>')}
   if(i.pinned)tags.push('<span class="tag pin">Épinglé</span>');
   const wk=i.cat==='train'?'Semaine du '+fmt(monday(i.date)):fmt(new Date(i.date+'T12:00:00'));
-  return `<div class="card ${i.cat==='comp'?'comp':''} ${i.h30?'h30':''}" data-id="${i.id}">
+  return `<div class="card ${i.cat==='comp'?'comp':''} ${i.h30?'h30':''} ${i.h30&&i.paid?'paid':''}" data-id="${i.id}">
     <h3>${esc(i.name)}</h3><div class="meta">${tags.join('')}<span>${wk}</span></div>
     <div class="acts"><button class="b p" data-a="open">Ouvrir</button><button class="b" data-a="share">Partager</button>
     <button class="b" data-a="edit">Modifier</button><button class="b" data-a="dup">Dupliquer</button>
-    <button class="b" data-a="pin">${i.pinned?'Désépingler':'Épingler'}</button><button class="b d" data-a="del">Supprimer</button></div></div>`;
+    <button class="b" data-a="pin">${i.pinned?'Désépingler':'Épingler'}</button>${i.h30?'<button class="b" data-a="paid">'+(i.paid?'Annuler « payé »':'Marquer payé')+'</button>':''}<button class="b d" data-a="del">Supprimer</button></div></div>`;
 }
-function render(){
+function render(){fillYears();
   $('chips').innerHTML=chips.map(([k,l])=>`<button class="chip" data-f="${k}" aria-pressed="${filter===k}">${l}</button>`).join('');
   const sorted=[...items].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
   const tw=thisWeek();
   const wk=sorted.filter(i=>i.pinned||(i.cat==='train'&&iso(monday(i.date))===tw));
   $('week').innerHTML=wk.length?wk.map(card).join(''):'<p class="empty">Aucun planning cette semaine. Ajoute le PDF de la semaine avec le bouton violet.</p>';
   const last=sorted.find(i=>i.h30);
-  $('alert').innerHTML=last?`<div class="banner">30 h atteintes la semaine du ${fmt(monday(last.date))} (« ${esc(last.name)} »). Pense à repayer la salle.</div>`:'';
-  const l=sorted.filter(match);
-  $('list').innerHTML=l.length?l.map(card).join(''):'<p class="empty">'+(items.length?'Aucun PDF ne correspond.':'Rien d’enregistré pour l’instant.')+'</p>';
-  $('foot').textContent=items.length+' PDF enregistré'+(items.length>1?'s':'')+' · synchronisé'+(items.length>1?'s':'');
+  $('alert').innerHTML=last&&!last.paid?`<div class="banner"><div>30 h atteintes la semaine du ${fmt(monday(last.date))} (« ${esc(last.name)} »). Pense à repayer la salle.</div>${editor?`<label class="paidck"><input type="checkbox" data-paid="${last.id}"> Payé : je coche quand la salle est payée</label>`:''}</div>`:'';
+  const l=sorted.filter(inYear).filter(match);
+  $('list').innerHTML=l.length?l.map(card).join(''):'<p class="empty">'+(yearCount()?'Aucun PDF ne correspond.':'Aucun PDF en '+year+'.')+'</p>';
+  {const n=yearCount();$('foot').textContent=n+' PDF en '+year+' · synchronisé'+(n>1?'s':'');}
 }
 
 /* Formulaire */
@@ -324,6 +359,7 @@ document.addEventListener('click',e=>{
   else if(a==='edit')showForm(i);
   else if(a==='dup')safe(async()=>{await dupPdf(i)});
   else if(a==='pin')safe(async()=>{await put({...i,pinned:!i.pinned});await load()});
+  else if(a==='paid')safe(async()=>{await put({...i,paid:!i.paid,paidAt:!i.paid?iso(new Date()):''})});
   else if(a==='del')ask('Supprimer ce PDF ?','« '+i.name+' » sera supprimé de l’archive. Cette action est définitive.',()=>safe(async()=>{await del(i.id);await load();if($('toast')._it&&$('toast')._it.id===i.id)$('toast').classList.remove('on')}));
 });
 $('q').oninput=render;
@@ -385,8 +421,9 @@ window.addEventListener('message',async e=>{
     if(!editor){ack(false);return}
     if(m.buf.byteLength>MAXB){note('Ce PDF est trop lourd pour l’archive ('+Math.round(m.buf.byteLength/1024)+' ko) : il a été téléchargé à la place.');ack(false);return}
     const nm=m.sub?(m.title+' – '+m.sub):m.title,dt=(m.kind==='train'||m.sub)&&planDate(m.sub)||iso(new Date());
-    const same=items.find(x=>x.cat===m.kind&&x.name===nm&&x.date===dt);
-    const it=await addPdf({name:nm,cat:m.kind,sub:m.kind==='comp'?((same&&same.sub)||lsGet('bm-lastsub')||'National'):'',date:dt,pinned:same?same.pinned:false,h30:!!m.h30},m.buf,m.name,same&&same.id);
+    const sm=await getDocs(query(collection(fs,'pdfs'),where('date','==',dt)));
+    const same=sm.docs.map(d=>({id:+d.id,...d.data()})).find(x=>x.cat===m.kind&&x.name===nm);
+    const it=await addPdf({name:nm,cat:m.kind,sub:m.kind==='comp'?((same&&same.sub)||lsGet('bm-lastsub')||'National'):'',date:dt,pinned:same?same.pinned:false,h30:!!m.h30,paid:same?!!same.paid:false,paidAt:same?(same.paidAt||''):''},m.buf,m.name,same&&same.id);
     toast(it);ack(true);
   }catch(err){ack(false)}
 });
@@ -418,11 +455,11 @@ onAuthStateChanged(auth,async u=>{
   document.body.classList.toggle('viewer',!adm);
   $('toast').classList.remove('on');
   if(u){
-    if(!unsub)listen();
+    if(!watching){watching=true;startWatchers()}
     if(adm){await syncStateDown();startStateSync()}
     go('arch');
   }else{
-    if(unsub){unsub();unsub=null}
+    if(watching){stopWatchers();watching=false}
     items=[];go('arch');
   }
   if(first){first=false;resolveReady()}
