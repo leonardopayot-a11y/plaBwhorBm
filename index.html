@@ -108,7 +108,7 @@ body:not(.locked):not(.loading) #gate{display:none}
 @media print{
   @page{margin:12mm}
   html,body{height:auto!important;overflow:visible!important;background:#fff!important}
-  #nav,#toast,#ebar,#gate,#ov,#rov,#dlg,.fab,#v-comp,#v-train,#v-sites,#v-srrc,#v-wrrc,#v-club,#v-arch>header,#alert,#cloudmsg,.week,.yhead,.chips,.search,#foot,.racts,.redit,[data-rpaid],[data-rprint],.rw,.rhead h2,.rhead p{display:none!important}
+  #nav,#toast,#ebar,#gate,#ov,#rov,#dlg,.fab,#v-comp,#v-train,#v-sites,#v-srrc,#v-wrrc,#v-club,#v-arch>header,#alert,#cloudmsg,.week,.yhead,.chips,.search,#foot,.racts,.redit,[data-rpaid],[data-rprint],[data-rprintf],.rbtns,.rw,.rhead h2,.rhead p{display:none!important}
   #v-arch{position:static!important;display:block!important;overflow:visible!important;height:auto!important;background:#fff!important}
   main{max-width:none!important;padding:0!important}
   .ptitle{display:flex!important}
@@ -134,6 +134,9 @@ body:not(.locked):not(.loading) #gate{display:none}
 body.editing{--ebh:calc(58px + env(safe-area-inset-top,0px))}
 body.editing.onplan #ebar{display:flex}
 body.editing.onplan #v-comp,body.editing.onplan #v-train{top:var(--ebh);height:calc(100% - var(--nav) - env(safe-area-inset-bottom,0px) - var(--ebh))}
+.rdates{margin:0 0 8px;color:var(--vd);font-size:.88rem}
+.rbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+@media print{body.print-one .rcard:not(.print-this){display:none!important}}
 </style>
 </head>
 <body class="loading viewer">
@@ -387,11 +390,13 @@ function recapHTML(){
   const cy=new Date().getFullYear(),inY=r=>String(r.date||r.week).slice(0,4)===String(year);
   const tabs=buildTables(R).reverse().filter(t=>t.rows.some(inY)||(!t.rows.length&&year===cy));
   const yh=R.rows.filter(inY).reduce((a,r)=>a+r.min,0);
-  h=h.replace('</p></div>','</p><p class="rsum"><b>'+year+'</b> : '+fmtHM(yh)+' d’entraînement'+(R.rows.some(inY)?'':' (rien d’enregistré)')+'</p></div><div class="ptitle"><img src="'+document.querySelector('header img').src+'" alt=""><div><b>Boogie Maniacs · Récapitulatif des '+(P/60)+' h</b><br>Année '+year+'</div></div><div class="racts rbtn"><button class="b" data-rprint>🖨 Imprimer</button></div>');
+  h=h.replace('</p></div>','</p><p class="rsum"><b>'+year+'</b> : '+fmtHM(yh)+' d’entraînement'+(R.rows.some(inY)?'':' (rien d’enregistré)')+'</p></div><div class="ptitle"><img src="'+document.querySelector('header img').src+'" alt=""><div><b>Boogie Maniacs · Récapitulatif des '+(P/60)+' h</b><br>Année '+year+'</div></div><div class="racts rbtn"><button class="b" data-rprint>🖨 Imprimer l’année</button></div>');
   if(!tabs.length)h+='<p class="empty">Aucun forfait en '+year+'.</p>';
   tabs.forEach(t=>{
     const st=t.done?(t.paid?'<span class="rst ok">Terminé · Payé ✓'+(t.paidAt?' le '+fmtD(t.paidAt).slice(4):'')+'</span>':'<span class="rst bad">Terminé · À payer</span>'):'<span class="rst">En cours · '+fmtHM(Math.min(R.total,t.end)-t.start)+' / '+(P/60)+' h</span>';
-    h+='<div class="rcard"><div class="rtop"><b>Forfait n° '+t.f+'</b>'+st+'</div><table class="rt"><thead><tr><th>Date</th><th>Statut</th><th>Heures</th><th>Cumul</th></tr></thead><tbody>';
+    const cr=t.done?t.rows.find(r=>r.after>=t.end):null,d0=t.rows.length?t.rows[0].date:null,d1=cr?cr.date:(t.rows.length?t.rows[t.rows.length-1].date:null);
+    const dtxt=d0?'<p class="rdates">Du <b>'+fmtD(d0).slice(4)+'</b>'+(d1&&(d1!==d0||t.done)?' au <b>'+fmtD(d1).slice(4)+'</b>':'')+(t.done?'':' · en cours')+'</p>':'';
+    h+='<div class="rcard"><div class="rtop"><b>Forfait n° '+t.f+'</b>'+st+'</div>'+dtxt+'<table class="rt"><thead><tr><th>Date</th><th>Statut</th><th>Heures</th><th>Cumul</th></tr></thead><tbody>';
     if(t.isBase)h+='<tr class="rn"><td colspan="4">Avant le '+fmtD(R.base.before).slice(4)+' : '+fmtHM(R.base.min-t.start)+' déjà faites (avant le suivi)</td></tr>';
     if(t.carry>0)h+='<tr class="rn"><td colspan="4">Report du forfait précédent : '+fmtHM(t.carry)+'</td></tr>';
     if(!t.rows.length)h+='<tr class="rn"><td colspan="4">Aucun entraînement enregistré pour l’instant.</td></tr>';
@@ -400,7 +405,7 @@ function recapHTML(){
       h+='<tr><td>'+(fmtD(r.date)||esc(r.label))+'</td><td><span class="rs '+(r.done?'f':'n')+'">'+(r.done?'Fait ✓':'Pas fait')+'</span></td><td>'+fmtHM(r.min)+'</td><td>'+(r.min>0?fmtC(r.before-t.start)+'–'+fmtC(r.after-t.start):fmtC(r.after-t.start))+(adm?' <button class="redit" data-redit="'+r.week+'|'+r.idx+'" aria-label="Modifier cette ligne">✎</button>':'')+'</td></tr>';
       if(r.before<t.end&&r.after>t.end)h+='<tr class="rn"><td colspan="4">Dépasse de '+fmtHM(r.after-t.end)+' : reporté sur le forfait suivant</td></tr>';
     });
-    h+='</tbody></table>'+(adm&&t.done?'<button class="b '+(t.paid?'':'p')+'" data-rpaid="'+t.f+'">'+(t.paid?'Annuler « payé »':'Marquer ce forfait payé')+'</button>':'')+'</div>';
+    h+='</tbody></table><div class="rbtns">'+(adm&&t.done?'<button class="b '+(t.paid?'':'p')+'" data-rpaid="'+t.f+'">'+(t.paid?'Annuler « payé »':'Marquer ce forfait payé')+'</button>':'')+'<button class="b" data-rprintf>🖨 Imprimer ce tableau</button></div></div>';
   });
   return h;
 }
@@ -470,6 +475,7 @@ function leaveEdit(){
 }
 $('ecancel').onclick=()=>{leaveEdit();go('arch')};
 $('rcancel').onclick=()=>$('rov').classList.remove('on');
+window.addEventListener('afterprint',()=>{document.body.classList.remove('print-one');document.querySelectorAll('.print-this').forEach(c=>c.classList.remove('print-this'))});
 $('rov').onclick=e=>{if(e.target===$('rov'))$('rov').classList.remove('on')};
 $('rform').onsubmit=e=>{e.preventDefault();safe(async()=>{
   const min=parseHM($('rh').value);if(min==null){note('Écris les heures comme 2, 2h, 1:30 ou 1,5.');return}
@@ -496,7 +502,8 @@ $('rdel').onclick=()=>safe(async()=>{
 });
 document.addEventListener('click',e=>{
   const g=s=>e.target.closest(s);let x;
-  if(g('[data-rprint]'))window.print();
+  if(g('[data-rprint]')){document.body.classList.remove('print-one');document.querySelectorAll('.print-this').forEach(c=>c.classList.remove('print-this'));window.print()}
+  else if(x=g('[data-rprintf]')){const c=x.closest('.rcard');document.querySelectorAll('.rcard').forEach(e=>e.classList.toggle('print-this',e===c));document.body.classList.add('print-one');window.print()}
   else if(g('[data-rimport]'))safe(importSeed);
   else if(g('[data-radd]'))openRow(null);
   else if(g('[data-rbase]'))openBase();
