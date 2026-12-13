@@ -102,6 +102,18 @@ body:not(.locked):not(.loading) #gate{display:none}
 .banner{display:flex;flex-direction:column;gap:8px}
 .paidck{display:flex;align-items:center;gap:10px;background:#fff;border-radius:10px;padding:10px 12px;font-weight:700;font-size:.9rem;color:#7f1d1d}
 .paidck input{width:24px;height:24px;accent-color:#16a34a;flex:none}
+.rsum{margin:0 0 8px;color:var(--vd)}
+.ptitle{display:none;align-items:center;gap:12px;margin-bottom:10px}
+.ptitle img{height:48px;width:auto}
+@media print{
+  @page{margin:12mm}
+  html,body{height:auto!important;overflow:visible!important;background:#fff!important}
+  #nav,#toast,#ebar,#gate,#ov,#rov,#dlg,.fab,#v-comp,#v-train,#v-sites,#v-srrc,#v-wrrc,#v-club,#v-arch>header,#alert,#cloudmsg,.week,.yhead,.chips,.search,#foot,.racts,.redit,[data-rpaid],[data-rprint],.rw,.rhead h2,.rhead p{display:none!important}
+  #v-arch{position:static!important;display:block!important;overflow:visible!important;height:auto!important;background:#fff!important}
+  main{max-width:none!important;padding:0!important}
+  .ptitle{display:flex!important}
+  .rcard{break-inside:avoid;box-shadow:none}
+}
 .rhead h2{margin:14px 0 2px}
 .rhead p{margin:0 0 10px;color:var(--mute);font-size:.85rem}
 .racts{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
@@ -309,6 +321,7 @@ let recapDocs=[],unsubRecap=null,rsel=null;
 const WDN=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'],WDS=['dim','lun','mar','mer','jeu','ven','sam'];
 const addDays=(s,n)=>{const d=new Date(s+'T12:00:00');d.setDate(d.getDate()+n);return iso(d)};
 const fmtHM=m=>{m=Math.round(m);const h=Math.floor(m/60),r=m%60;return h+' h'+(r?' '+String(r).padStart(2,'0'):'')};
+const fmtC=m=>{m=Math.round(m);return Math.floor(m/60)+'h'+(m%60?String(m%60).padStart(2,'0'):'')};
 const fmtD=s=>{if(!s)return '';const d=new Date(s+'T12:00:00');return WDS[d.getDay()]+' '+String(d.getDate()).padStart(2,'0')+'.'+String(d.getMonth()+1).padStart(2,'0')+'.'+d.getFullYear()};
 function parseHM(s){
   s=String(s).trim().toLowerCase().replace(',','.');let m;
@@ -371,7 +384,11 @@ function recapHTML(){
     return h+'<p class="empty">Le récapitulatif est vide.'+(adm?' Importe tes 3 PDF déjà faits, ou exporte un nouveau planning d’entraînement.':'')+'</p>'+(adm?'<button class="b p" data-rimport>Importer mes 3 PDF déjà faits</button>':'');
   }
   if(adm)h+='<div class="racts"><button class="b" data-radd>+ Ajouter une ligne</button><button class="b" data-rbase>Point de départ</button></div>';
-  const tabs=buildTables(R).reverse();
+  const cy=new Date().getFullYear(),inY=r=>String(r.date||r.week).slice(0,4)===String(year);
+  const tabs=buildTables(R).reverse().filter(t=>t.rows.some(inY)||(!t.rows.length&&year===cy));
+  const yh=R.rows.filter(inY).reduce((a,r)=>a+r.min,0);
+  h=h.replace('</p></div>','</p><p class="rsum"><b>'+year+'</b> : '+fmtHM(yh)+' d’entraînement'+(R.rows.some(inY)?'':' (rien d’enregistré)')+'</p></div><div class="ptitle"><img src="'+document.querySelector('header img').src+'" alt=""><div><b>Boogie Maniacs · Récapitulatif des '+(P/60)+' h</b><br>Année '+year+'</div></div><div class="racts rbtn"><button class="b" data-rprint>🖨 Imprimer</button></div>');
+  if(!tabs.length)h+='<p class="empty">Aucun forfait en '+year+'.</p>';
   tabs.forEach(t=>{
     const st=t.done?(t.paid?'<span class="rst ok">Terminé · Payé ✓'+(t.paidAt?' le '+fmtD(t.paidAt).slice(4):'')+'</span>':'<span class="rst bad">Terminé · À payer</span>'):'<span class="rst">En cours · '+fmtHM(Math.min(R.total,t.end)-t.start)+' / '+(P/60)+' h</span>';
     h+='<div class="rcard"><div class="rtop"><b>Forfait n° '+t.f+'</b>'+st+'</div><table class="rt"><thead><tr><th>Date</th><th>Statut</th><th>Heures</th><th>Cumul</th></tr></thead><tbody>';
@@ -380,7 +397,7 @@ function recapHTML(){
     if(!t.rows.length)h+='<tr class="rn"><td colspan="4">Aucun entraînement enregistré pour l’instant.</td></tr>';
     t.rows.forEach(r=>{
       if(adm&&r.warn)h+='<tr class="rw"><td colspan="4">⚠ Le planning de la semaine du '+fmtD(r.week).slice(4)+' partait de '+fmtHM(r.warn.said)+', mais le total calculé est '+fmtHM(r.warn.exp)+'. Si tu as fait des heures en plus, ajoute-les avec « + Ajouter une ligne » ; sinon corrige « Heures déjà faites » dans le planning.</td></tr>';
-      h+='<tr><td>'+(fmtD(r.date)||esc(r.label))+'</td><td><span class="rs '+(r.done?'f':'n')+'">'+(r.done?'Fait ✓':'Pas fait')+'</span></td><td>'+fmtHM(r.min)+'</td><td>'+fmtHM(r.after-t.start)+(adm?' <button class="redit" data-redit="'+r.week+'|'+r.idx+'" aria-label="Modifier cette ligne">✎</button>':'')+'</td></tr>';
+      h+='<tr><td>'+(fmtD(r.date)||esc(r.label))+'</td><td><span class="rs '+(r.done?'f':'n')+'">'+(r.done?'Fait ✓':'Pas fait')+'</span></td><td>'+fmtHM(r.min)+'</td><td>'+(r.min>0?fmtC(r.before-t.start)+'–'+fmtC(r.after-t.start):fmtC(r.after-t.start))+(adm?' <button class="redit" data-redit="'+r.week+'|'+r.idx+'" aria-label="Modifier cette ligne">✎</button>':'')+'</td></tr>';
       if(r.before<t.end&&r.after>t.end)h+='<tr class="rn"><td colspan="4">Dépasse de '+fmtHM(r.after-t.end)+' : reporté sur le forfait suivant</td></tr>';
     });
     h+='</tbody></table>'+(adm&&t.done?'<button class="b '+(t.paid?'':'p')+'" data-rpaid="'+t.f+'">'+(t.paid?'Annuler « payé »':'Marquer ce forfait payé')+'</button>':'')+'</div>';
@@ -479,7 +496,8 @@ $('rdel').onclick=()=>safe(async()=>{
 });
 document.addEventListener('click',e=>{
   const g=s=>e.target.closest(s);let x;
-  if(g('[data-rimport]'))safe(importSeed);
+  if(g('[data-rprint]'))window.print();
+  else if(g('[data-rimport]'))safe(importSeed);
   else if(g('[data-radd]'))openRow(null);
   else if(g('[data-rbase]'))openBase();
   else if(x=g('[data-redit]')){const [week,idx]=x.dataset.redit.split('|');openRow({week,idx:+idx})}
@@ -527,7 +545,7 @@ function render(){fillYears();
   const last=sorted.find(i=>i.h30);
   $('alert').innerHTML=last&&!last.paid?`<div class="banner"><div>30 h atteintes la semaine du ${fmt(monday(last.date))} (« ${esc(last.name)} »). Pense à repayer la salle.</div>${editor?`<label class="paidck"><input type="checkbox" data-paid="${last.id}"> Payé : je coche quand la salle est payée</label>`:''}</div>`:'';
   const rec=filter==='h30';
-  document.querySelector('.yhead').style.display=rec?'none':'';$('q').style.display=rec?'none':'';$('add').style.display=rec?'none':'';
+  document.querySelector('.yhead h2').textContent=rec?'Année':'Tous les PDF';$('q').style.display=rec?'none':'';$('add').style.display=rec?'none':'';
   if(rec&&watching&&!unsubRecap)startRecapWatch();
   if(!rec&&unsubRecap)stopRecapWatch();
   if(rec){$('list').innerHTML=recapHTML();$('foot').textContent='';return}
