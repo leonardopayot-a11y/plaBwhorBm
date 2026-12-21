@@ -674,7 +674,7 @@ window.addEventListener('message',async e=>{
     if(editingPlan&&editingPlan.kind===m.kind){const ex=await getDoc(doc(fs,'pdfs',String(editingPlan.id)));if(ex.exists())same={id:editingPlan.id,...ex.data()}}
     const it=await addPdf({name:nm,cat:m.kind,sub:m.kind==='comp'?((same&&same.sub)||lsGet('bm-lastsub')||'National'):'',date:dt,pinned:same?same.pinned:false,h30:!!m.h30,paid:same?!!same.paid:false,paidAt:same?(same.paidAt||''):'',hasPlan:!!m.state},m.buf,m.name,same&&same.id);
     if(m.state){try{await setDoc(doc(fs,'settings','plan_'+it.id),{kind:m.kind,state:m.state,updatedAt:Date.now()})}catch(e){}}
-    let warn='';try{warn=await saveRecap(it,m)}catch(e){warn='Le récapitulatif n’a pas pu être mis à jour (règles Firebase à publier ?).'}
+    let warn='';try{warn=await saveRecap(it,m)}catch(e){warn='Le récapitulatif n’a pas pu être mis à jour : '+((e&&(e.code||e.message))||'erreur inconnue')+'.'}
     toast(it,warn);ack(true);
     if(editingPlan&&editingPlan.kind===m.kind)setTimeout(()=>{leaveEdit();go('arch')},1300);
   }catch(err){ack(false)}
