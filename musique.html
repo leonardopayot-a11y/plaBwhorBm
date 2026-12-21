@@ -256,7 +256,7 @@ function render(){
   h+=ns&&nf?'<button class="big" data-alt="1">🔀 Lancer l’alterné</button>':'<p class="mu">Il faut au moins une Slow et une Fast (onglet « Importer »).</p>';
   v.innerHTML=h;
  }else{
-  v.innerHTML='<p class="mu">Choisis tous tes fichiers d’un coup (sur téléphone : appuie longuement sur un fichier, puis « Tout sélectionner »). Les tempos sont ensuite estimés automatiquement.</p>'
+  v.innerHTML='<p class="mu">Choisis tous tes fichiers d’un coup (iPhone : « Sélectionner » puis « Tout sélectionner » ; Android : appui long sur un fichier puis « Tout sélectionner »). Les tempos sont ensuite estimés automatiquement.</p>'
   +'<label class="big">➕ Ajouter des musiques SLOW<input id="fs" type="file" multiple accept="audio/*,.mp3" hidden></label>'
   +'<label class="big">➕ Ajouter des musiques FAST<input id="ff" type="file" multiple accept="audio/*,.mp3" hidden></label>'
   +'<button id="estall" class="big" style="background:var(--row);color:var(--tx)">Relancer l’estimation des tempos manquants ('+T.filter(t=>!t.t).length+')</button>'
@@ -290,14 +290,23 @@ const sil=new Audio((()=>{const n=8000,b=new Uint8Array(44+n),v=new DataView(b.b
 sil.loop=true;
 const hold=async()=>{sil.play().catch(()=>{});try{wl=await navigator.wakeLock.request('screen')}catch(e){}};
 const unhold=()=>{sil.pause();if(wl){wl.release().catch(()=>{});wl=null}};
+let gx=null,vol=1;
+const volOK=(()=>{try{au.volume=.5;const k=au.volume===.5;au.volume=1;return k}catch(e){return false}})();
+function gainOn(){
+ if(volOK||gx||P.fd==null)return;
+ try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const src=ac.createMediaElementSource(au);gx=ac.createGain();src.connect(gx);gx.connect(ac.destination)}catch(e){gx=null}
+}
+const setVol=v=>{vol=v;if(gx)gx.gain.value=v;else au.volume=v};
+const unlockAudio=()=>{gainOn();if(gx&&ac.state!=='running')ac.resume().catch(()=>{})};
+document.addEventListener('click',unlockAudio,true);
 function tick(){
  clearInterval(tm);lastT=performance.now();
  tm=setInterval(()=>{
   const n=performance.now();if(!au.paused&&!cd)el+=(n-lastT)/1000;lastT=n;
   if(P.fd!=null&&el>=P.fd){
    const v=1-(el-P.fd)/FADE;
-   if(v<=0){au.pause();au.volume=1;el=0;clearInterval(tm)}else au.volume=v;
-  }else if(au.volume<1)au.volume=1;
+   if(v<=0){au.pause();setVol(1);el=0;clearInterval(tm)}else setVol(v);
+  }else if(vol<1)setVol(1);
  },250);
 }
 async function play(i,manual){
@@ -308,7 +317,7 @@ async function play(i,manual){
  const d=await dbp,f=await req(d.transaction('files').objectStore('files').get(t.id));
  if(!f||g!==gen)return;
  au.pause();if(url)URL.revokeObjectURL(url);
- url=URL.createObjectURL(f);au.src=url;au.volume=1;el=0;
+ url=URL.createObjectURL(f);au.src=url;setVol(1);el=0;
  au.preservesPitch=au.webkitPreservesPitch=au.mozPreservesPitch=true;
  $('#tt').textContent=t.name;$('#sk').value=0;setR(1);
  if('mediaSession' in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:t.name,artist:'Boogie Maniacs'});
@@ -382,7 +391,7 @@ $('#nx').onclick=()=>play(qi+1,true);
 $('#pv').onclick=()=>au.currentTime>3?(au.currentTime=0):play(qi-1,true);
 $('#sk').oninput=e=>{if(isFinite(au.duration))au.currentTime=au.duration*e.target.value/1000};
 au.ontimeupdate=()=>{$('#cu').textContent=fmt(au.currentTime);$('#du').textContent=fmt(au.duration);if(isFinite(au.duration))$('#sk').value=au.currentTime/au.duration*1000};
-au.onplay=()=>$('#pp').textContent=$('#mp').textContent='⏸';
+au.onplay=()=>{$('#pp').textContent=$('#mp').textContent='⏸';if(gx&&ac.state!=='running')ac.resume().catch(()=>{})};
 au.onpause=()=>$('#pp').textContent=$('#mp').textContent='▶';
 au.onended=()=>play(qi+1,false);
 try{const m=navigator.mediaSession;
